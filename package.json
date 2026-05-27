@@ -1,0 +1,16 @@
+{
+  "name": "dns-site-bench",
+  "version": "1.0.0",
+  "description": "Chrome extension that measures DNS performance for visited sites",
+  "type": "module",
+  "scripts": {
+    "dev": "vite build --watch",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.0.304",
+    "typescript": "^5.8.3",
+    "vite": "^6.3.5"
+  }
+}

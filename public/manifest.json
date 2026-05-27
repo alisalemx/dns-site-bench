@@ -1,0 +1,24 @@
+{
+  "manifest_version": 3,
+  "name": "DNS Site Bench",
+  "version": "1.0.0",
+  "description": "Measures DNS performance for each site you visit",
+  "permissions": ["storage", "activeTab", "scripting"],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_popup": "src/popup/popup.html",
+    "default_title": "DNS Site Bench"
+  },
+  "options_page": "src/options/options.html",
+  "icons": {}
+}
