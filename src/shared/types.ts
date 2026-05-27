@@ -30,8 +30,20 @@ export interface DomainGroup {
   hosts: Record<string, HostStats>;
 }
 
+export interface ConnectedDomain {
+  domain: string;
+  hosts: Record<string, HostStats>;
+}
+
+export interface VisitedSite {
+  domain: string;
+  mainHosts: Record<string, HostStats>;
+  connectedDomains: Record<string, ConnectedDomain>;
+}
+
 export interface StorageData {
   domains: Record<string, DomainGroup>;
+  sites: Record<string, VisitedSite>;
 }
 
 export const STORAGE_KEY = "dnsBenchData";

@@ -1,5 +1,5 @@
-import { loadStorage, clearHost, clearDomain, clearAll } from "../shared/storage";
-import type { DomainGroup, HostStats, StorageData } from "../shared/types";
+import { loadStorage, clearHost, clearAll, clearSite } from "../shared/storage";
+import type { ConnectedDomain, HostStats, VisitedSite } from "../shared/types";
 
 function formatMs(ms: number): string {
   return `${ms}ms`;
@@ -9,7 +9,11 @@ function formatDate(timestamp: number): string {
   return new Date(timestamp).toLocaleString();
 }
 
-function renderHostRow(host: HostStats): string {
+function getLatestUpdated(hosts: Record<string, HostStats>): number {
+  return Math.max(0, ...Object.values(hosts).map((h) => h.lastUpdated));
+}
+
+function renderHostRow(host: HostStats, indent: boolean = false): string {
   const statusClass = host.latestStatus === "measured"
     ? "measured"
     : host.latestStatus === "cached"
@@ -18,7 +22,7 @@ function renderHostRow(host: HostStats): string {
 
   return `
     <tr class="host-row">
-      <td class="hostname">${host.hostname}</td>
+      <td class="hostname ${indent ? "indented" : ""}">${host.hostname}</td>
       <td class="visits">${host.visits}</td>
       <td class="avg">${formatMs(host.avgMs)}</td>
       <td class="min">${formatMs(host.minMs)}</td>
@@ -32,20 +36,32 @@ function renderHostRow(host: HostStats): string {
   `;
 }
 
-function renderDomainGroup(group: DomainGroup): string {
-  const hosts = Object.values(group.hosts).sort((a, b) => b.lastUpdated - a.lastUpdated);
-  if (hosts.length === 0) return "";
+function renderConnectedDomain(domain: ConnectedDomain): string {
+  const hosts = Object.values(domain.hosts).sort((a, b) => b.lastUpdated - a.lastUpdated);
+  let html = `<tr class="connected-domain-header"><td colspan="8" class="connected-domain-label">${domain.domain}</td></tr>`;
+  for (const host of hosts) {
+    html += renderHostRow(host, true);
+  }
+  return html;
+}
 
-  return `
-    <div class="domain-group" data-domain="${group.domain}">
-      <div class="domain-header">
-        <h2>${group.domain}</h2>
-        <button class="btn btn-small btn-clear-domain" data-domain="${group.domain}">Clear Domain</button>
+function renderVisitedSite(site: VisitedSite): string {
+  const mainHosts = Object.values(site.mainHosts).sort((a, b) => b.lastUpdated - a.lastUpdated);
+  const connectedDomains = Object.values(site.connectedDomains).sort((a, b) => {
+    return getLatestUpdated(b.hosts) - getLatestUpdated(a.hosts);
+  });
+  const hasConnected = connectedDomains.length > 0;
+
+  let html = `
+    <div class="domain-group" data-site="${site.domain}">
+      <div class="domain-header ${hasConnected ? "expandable" : ""}">
+        <h2>${hasConnected ? '<button class="expand-btn">▶</button>' : ""}${site.domain}</h2>
+        <button class="btn btn-small btn-clear-site" data-site="${site.domain}">Clear Site</button>
       </div>
       <table>
         <thead>
           <tr>
-            <th>Hostname</th>
+            <th>Domain / Host</th>
             <th>Visits</th>
             <th>Avg</th>
             <th>Min</th>
@@ -56,11 +72,25 @@ function renderDomainGroup(group: DomainGroup): string {
           </tr>
         </thead>
         <tbody>
-          ${hosts.map(renderHostRow).join("")}
-        </tbody>
-      </table>
-    </div>
   `;
+
+  for (const host of mainHosts) {
+    html += renderHostRow(host);
+  }
+
+  html += `</tbody></table>`;
+
+  if (hasConnected) {
+    html += `<div class="connected-domains" style="display: none;"><table><tbody>`;
+    for (const domain of connectedDomains) {
+      html += renderConnectedDomain(domain);
+    }
+    html += `</tbody></table></div>`;
+  }
+
+  html += `</div>`;
+
+  return html;
 }
 
 async function render(filter: string = ""): Promise<void> {
@@ -68,27 +98,35 @@ async function render(filter: string = ""): Promise<void> {
   const historyEl = document.getElementById("history")!;
   const emptyEl = document.getElementById("empty-state")!;
 
-  const domains = Object.values(data.domains).filter((group) => {
+  const sites = Object.values(data.sites).filter((site) => {
     if (!filter) return true;
     const lowerFilter = filter.toLowerCase();
-    if (group.domain.toLowerCase().includes(lowerFilter)) return true;
-    return Object.keys(group.hosts).some((h) => h.toLowerCase().includes(lowerFilter));
+    if (site.domain.toLowerCase().includes(lowerFilter)) return true;
+    if (Object.keys(site.mainHosts).some((h) => h.toLowerCase().includes(lowerFilter))) return true;
+    if (Object.keys(site.connectedDomains).some((d) => d.toLowerCase().includes(lowerFilter))) return true;
+    return false;
   });
 
-  if (domains.length === 0) {
+  if (sites.length === 0) {
     historyEl.innerHTML = "";
     emptyEl.style.display = "block";
     return;
   }
 
   emptyEl.style.display = "none";
-  domains.sort((a, b) => {
-    const aLatest = Math.max(...Object.values(a.hosts).map((h) => h.lastUpdated));
-    const bLatest = Math.max(...Object.values(b.hosts).map((h) => h.lastUpdated));
+  sites.sort((a, b) => {
+    const aLatest = Math.max(
+      getLatestUpdated(a.mainHosts),
+      ...Object.values(a.connectedDomains).map((d) => getLatestUpdated(d.hosts))
+    );
+    const bLatest = Math.max(
+      getLatestUpdated(b.mainHosts),
+      ...Object.values(b.connectedDomains).map((d) => getLatestUpdated(d.hosts))
+    );
     return bLatest - aLatest;
   });
 
-  historyEl.innerHTML = domains.map(renderDomainGroup).join("");
+  historyEl.innerHTML = sites.map(renderVisitedSite).join("");
 }
 
 function attachEventListeners(): void {
@@ -107,6 +145,17 @@ function attachEventListeners(): void {
   document.getElementById("history")?.addEventListener("click", async (e) => {
     const target = e.target as HTMLElement;
 
+    if (target.classList.contains("expand-btn")) {
+      const header = target.closest(".domain-header");
+      const group = header?.closest(".domain-group");
+      const connected = group?.querySelector(".connected-domains") as HTMLElement;
+      if (connected) {
+        const isHidden = connected.style.display === "none";
+        connected.style.display = isHidden ? "block" : "none";
+        target.textContent = isHidden ? "▼" : "▶";
+      }
+    }
+
     if (target.classList.contains("btn-clear-host")) {
       const hostname = target.dataset.hostname!;
       if (confirm(`Clear history for ${hostname}?`)) {
@@ -115,10 +164,10 @@ function attachEventListeners(): void {
       }
     }
 
-    if (target.classList.contains("btn-clear-domain")) {
-      const domain = target.dataset.domain!;
-      if (confirm(`Clear all history for ${domain}?`)) {
-        await clearDomain(domain);
+    if (target.classList.contains("btn-clear-site")) {
+      const site = target.dataset.site!;
+      if (confirm(`Clear all history for site ${site}?`)) {
+        await clearSite(site);
         render((document.getElementById("search") as HTMLInputElement).value);
       }
     }

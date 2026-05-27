@@ -15,7 +15,12 @@ function extractDomain(hostname: string): string {
 
 export async function loadStorage(): Promise<StorageData> {
   const result = await chrome.storage.local.get(STORAGE_KEY);
-  return result[STORAGE_KEY] ?? { domains: {} };
+  const data = result[STORAGE_KEY];
+  if (!data) return { domains: {}, sites: {} };
+  return {
+    domains: data.domains ?? {},
+    sites: data.sites ?? {},
+  };
 }
 
 export async function saveStorage(data: StorageData): Promise<void> {
@@ -25,6 +30,7 @@ export async function saveStorage(data: StorageData): Promise<void> {
 export async function recordMeasurement(measurement: PageMeasurement): Promise<void> {
   const data = await loadStorage();
   const domain = extractDomain(measurement.hostname);
+  const visitedDomain = domain;
 
   if (!data.domains[domain]) {
     data.domains[domain] = { domain, hosts: {} };
@@ -33,12 +39,23 @@ export async function recordMeasurement(measurement: PageMeasurement): Promise<v
   const group = data.domains[domain];
   updateHostStats(group, measurement.hostname, measurement.mainDns);
 
+  if (!data.sites[visitedDomain]) {
+    data.sites[visitedDomain] = { domain: visitedDomain, mainHosts: {}, connectedDomains: {} };
+  }
+  const site = data.sites[visitedDomain];
+  updateHostStats({ domain: visitedDomain, hosts: site.mainHosts }, measurement.hostname, measurement.mainDns);
+
   for (const resource of measurement.resources) {
     const resDomain = extractDomain(resource.hostname);
     if (!data.domains[resDomain]) {
       data.domains[resDomain] = { domain: resDomain, hosts: {} };
     }
     updateHostStats(data.domains[resDomain], resource.hostname, resource);
+
+    if (!site.connectedDomains[resDomain]) {
+      site.connectedDomains[resDomain] = { domain: resDomain, hosts: {} };
+    }
+    updateHostStats({ domain: resDomain, hosts: site.connectedDomains[resDomain].hosts }, resource.hostname, resource);
   }
 
   await saveStorage(data);
@@ -93,15 +110,36 @@ export async function clearHost(hostname: string): Promise<void> {
       delete data.domains[domain];
     }
   }
+  for (const site of Object.values(data.sites)) {
+    delete site.mainHosts[hostname];
+    for (const conn of Object.values(site.connectedDomains)) {
+      delete conn.hosts[hostname];
+      if (Object.keys(conn.hosts).length === 0) {
+        delete site.connectedDomains[conn.domain];
+      }
+    }
+    if (Object.keys(site.mainHosts).length === 0 && Object.keys(site.connectedDomains).length === 0) {
+      delete data.sites[site.domain];
+    }
+  }
   await saveStorage(data);
 }
 
 export async function clearDomain(domain: string): Promise<void> {
   const data = await loadStorage();
   delete data.domains[domain];
+  for (const site of Object.values(data.sites)) {
+    delete site.connectedDomains[domain];
+  }
   await saveStorage(data);
 }
 
 export async function clearAll(): Promise<void> {
-  await saveStorage({ domains: {} });
+  await saveStorage({ domains: {}, sites: {} });
+}
+
+export async function clearSite(domain: string): Promise<void> {
+  const data = await loadStorage();
+  delete data.sites[domain];
+  await saveStorage(data);
 }

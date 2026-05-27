@@ -103,10 +103,21 @@ h1 {
   border-bottom: 1px solid #e5e7eb;
 }
 
+.domain-header.expandable {
+  cursor: pointer;
+}
+
+.domain-header.expandable:hover {
+  background: #f3f4f6;
+}
+
 .domain-header h2 {
   font-size: 16px;
   font-weight: 600;
   color: #111;
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 table {
@@ -149,6 +160,66 @@ tbody tr:last-child td {
 .hostname {
   font-weight: 500;
   word-break: break-all;
+}
+
+.hostname.indented {
+  padding-left: 32px;
+  font-weight: 400;
+  color: #6b7280;
+}
+
+.expand-btn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: 10px;
+  color: #6b7280;
+  padding: 2px 4px;
+  width: 20px;
+  display: inline-block;
+}
+
+.expand-btn:hover {
+  color: #111;
+}
+
+.connected-domain-row {
+  background: #fafafa;
+}
+
+.connected-domains {
+  border-top: 1px solid #e5e7eb;
+}
+
+.connected-domains table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.connected-domain-header td {
+  padding: 8px 16px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #6b7280;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  background: #f3f4f6;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.nested-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.nested-table tbody td {
+  border-bottom: 1px solid #f3f4f6;
+}
+
+.nested-table tbody tr:last-child td {
+  border-bottom: none;
 }
 
 .visits {
